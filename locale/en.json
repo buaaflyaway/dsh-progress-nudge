@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Progress Nudge",
-    "description": "Counts consecutive rounds where the model only calls tools without saying anything to the user, then injects a short progress reminder into the next model request. A Settings → Progress nudge page edits the threshold, reminder text, language, and the Agent Teams scope (Lead only or every agent)."
+    "description": "Counts consecutive rounds where the model only calls tools without saying anything to the user (20 by default), then injects a short reminder into the next request: report only the new progress, do not repeat the previous report, and continue the task afterwards. Because a text-only report would end the turn, the plugin also steers one more step so the task keeps going. A Settings → Progress nudge page edits the threshold, reminder text, language, continuation, and the Agent Teams scope (Lead only or every agent)."
   }
 }

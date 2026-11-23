@@ -1,7 +1,7 @@
 {
   "name": "dsh-progress-nudge",
-  "version": "0.2.1",
-  "description": "Keeps a quiet agent reportable: counts consecutive tool-only rounds and injects a short progress reminder into the next model request, with a Settings page for threshold, wording, language, and Agent Teams scope.",
+  "version": "0.3.0",
+  "description": "Keeps a quiet agent reportable and moving: counts consecutive tool-only rounds (20 by default), asks for an incremental progress report that never repeats the previous one, and steers one more step when the report would otherwise end the turn. Ships a Settings page for threshold, wording, language, continuation and Agent Teams scope.",
   "type": "module",
   "main": "index.js",
   "exports": {

@@ -12,8 +12,9 @@
     - id: progress-nudge
       name: dsh-progress-nudge
       config:
-        threshold: 10
+        threshold: 20
         repeat: true
+        continueAfterReport: true
         includeSubagents: false
         teamScope: lead
         language: zh-CN

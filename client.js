@@ -34,14 +34,17 @@ window.__ModuleLoader__.load({
           'When the model keeps calling tools without writing anything to the user, Harness injects a short reminder before the next model request.',
         threshold: 'Reminder threshold',
         thresholdHint:
-          'How many consecutive tool-only rounds (no assistant text) trigger one reminder. Default 10.',
+          'How many consecutive tool-only rounds (no assistant text) trigger one reminder. Default 20.',
         text: 'Reminder text',
         textHint:
-          'Use {n} for the current silent-round count. Leave empty to use the built-in text of the selected language (shown as the placeholder).',
+          'Use {n} for the current silent-round count and {last} for the excerpt of the previous report; a line containing {last} is dropped while no report exists. Leave empty to use the built-in text of the selected language (shown as the placeholder).',
         language: 'Language',
         languageHint: 'Applies to the reminder text and to this page.',
         repeat: 'Repeat while the model stays silent',
         repeatHint: 'Remind again after every further threshold of silent rounds.',
+        continueAfterReport: 'Continue the task after the report',
+        continueAfterReportHint:
+          'A report with no tool call would end the turn. When on, the plugin steers one more step so the task keeps going instead of waiting for the user.',
         includeSubagents: 'Also remind subagent sessions',
         includeSubagentsHint:
           'Subagent output is reported by its parent, so nudging it would derail its task.',
@@ -65,14 +68,17 @@ window.__ModuleLoader__.load({
         description:
           '当模型连续多轮只调用工具、不向用户输出文字时，Harness 会在下一次模型请求前注入一条简短提醒，要求它先汇报进展。',
         threshold: '提醒间隔阈值',
-        thresholdHint: '连续多少轮「只有工具调用、没有助手文本」后提醒一次。默认 10。',
+        thresholdHint: '连续多少轮「只有工具调用、没有助手文本」后提醒一次。默认 20。',
         text: '提醒文案',
         textHint:
-          '用 {n} 表示当前连续沉默轮数。留空时使用所选语言的内置文案（输入框里以占位提示展示）。',
+          '用 {n} 表示当前连续沉默轮数，{last} 表示上一次汇报的节选；含 {last} 的整行在没有上一次汇报时会被省略。留空时使用所选语言的内置文案（输入框里以占位提示展示）。',
         language: '语言',
         languageHint: '同时作用于提醒文案与这个设置页。',
         repeat: '模型继续沉默时重复提醒',
         repeatHint: '每再积累一个阈值轮数就再次提醒。',
+        continueAfterReport: '汇报后接着完成任务',
+        continueAfterReportHint:
+          '只有文字、没有工具调用的汇报会让本轮结束。开启后插件会补一条提醒、把一个 step 接下去，任务不会停在汇报处等用户催。',
         includeSubagents: '同时提醒子代理（subagent）会话',
         includeSubagentsHint: '子代理的产出由父代理转述，向它注入「向用户汇报」会让它偏离任务。',
         teamScope: '智能体团队范围',
@@ -95,14 +101,17 @@ window.__ModuleLoader__.load({
         description:
           '當模型連續多輪只呼叫工具、不向使用者輸出文字時，Harness 會在下一次模型請求前注入一則簡短提醒，要求它先回報進度。',
         threshold: '提醒間隔閾值',
-        thresholdHint: '連續多少輪「只有工具呼叫、沒有助手文字」後提醒一次。預設 10。',
+        thresholdHint: '連續多少輪「只有工具呼叫、沒有助手文字」後提醒一次。預設 20。',
         text: '提醒文案',
         textHint:
-          '用 {n} 表示目前連續沉默輪數。留空時使用所選語言的內建文案（輸入框中以佔位提示顯示）。',
+          '用 {n} 表示目前連續沉默輪數，{last} 表示上一次回報的節選；含 {last} 的整行在沒有上一次回報時會被省略。留空時使用所選語言的內建文案（輸入框中以佔位提示顯示）。',
         language: '語言',
         languageHint: '同時作用於提醒文案與這個設定頁。',
         repeat: '模型繼續沉默時重複提醒',
         repeatHint: '每再累積一個閾值輪數就再次提醒。',
+        continueAfterReport: '回報後接著完成任務',
+        continueAfterReportHint:
+          '只有文字、沒有工具呼叫的回報會讓本輪結束。開啟後外掛會補一條提醒、把一個 step 接下去，任務不會停在回報處等使用者催。',
         includeSubagents: '同時提醒子代理（subagent）工作階段',
         includeSubagentsHint: '子代理的產出由父代理轉述，向它注入「向使用者回報」會讓它偏離任務。',
         teamScope: '智慧體團隊範圍',
@@ -125,16 +134,17 @@ window.__ModuleLoader__.load({
     /** Built-in reminder text per language; mirrors the Host so the page can show it as a placeholder. */
     const DEFAULT_TEXTS = {
       'zh-CN':
-        '【进度提醒 · 来自 Harness 的自动提醒，不是用户的新指令】你已连续 {n} 轮只发起工具调用、没有向用户输出任何文字，用户看不到你的执行情况。请先用一两句话简短汇报：① 已经完成了什么；② 当前结果或关键发现；③ 下一步准备做什么。汇报之后再继续调用工具执行任务。',
+        '【进度提醒 · 来自 Harness 的自动提醒，不是用户的新指令】\n你已连续 {n} 轮只调用工具、没有向用户输出任何文字，用户看不到你的执行情况。\n请用一两句话汇报「自上一次汇报之后的新增进展」：① 新增完成了什么；② 当前结果或关键发现；③ 接下来准备做什么。上一次汇报已经讲过的内容不要重复。\n【你上一次的汇报 · 约 {n} 轮前（下面这些内容不必再说）】{last}\n汇报完之后继续完成当前任务：该继续思考就继续思考，该调用工具就继续调用工具，不要停在这里，也不要等用户确认。',
       'zh-TW':
-        '【進度提醒 · 來自 Harness 的自動提醒，不是使用者的新指令】你已連續 {n} 輪只發起工具呼叫、沒有向使用者輸出任何文字，使用者看不到你的執行情況。請先用一兩句話簡短回報：① 已經完成了什麼；② 目前結果或關鍵發現；③ 下一步準備做什麼。回報之後再繼續呼叫工具執行任務。',
-      en: '[Progress nudge — automated Harness reminder, not a new user instruction] You have made {n} consecutive tool-call rounds without writing anything to the user, so the user cannot see what you are doing. Briefly report in one or two sentences: (1) what is done, (2) the current result or key finding, (3) what you will do next. Then continue calling tools.',
+        '【進度提醒 · 來自 Harness 的自動提醒，不是使用者的新指令】\n你已連續 {n} 輪只呼叫工具、沒有向使用者輸出任何文字，使用者看不到你的執行情況。\n請用一兩句話回報「自上一次回報之後的新增進展」：① 新增完成了什麼；② 目前結果或關鍵發現；③ 接下來準備做什麼。上一次回報已經講過的內容不要重複。\n【你上一次的回報 · 約 {n} 輪前（下面這些內容不必再說）】{last}\n回報完之後繼續完成目前任務：該繼續思考就繼續思考，該呼叫工具就繼續呼叫工具，不要停在這裡，也不要等使用者確認。',
+      en: '[Progress nudge — automated Harness reminder, not a new user instruction]\nYou have made {n} consecutive tool-call rounds without writing anything to the user, so the user cannot see what you are doing.\nReport the new progress since your last report in one or two sentences: (1) what you finished since then, (2) the current result or key finding, (3) what you will do next. Do not repeat what you already reported.\n[Your previous report · about {n} rounds ago (these points need no repeating)] {last}\nAfter that, continue completing the current task: keep thinking or keep calling tools as the work requires; do not stop here and do not wait for the user to confirm.',
     }
 
     /** Defaults the page shows before the first config is stored. */
     const DEFAULTS = {
-      threshold: 10,
+      threshold: 20,
       repeat: true,
+      continueAfterReport: true,
       includeSubagents: false,
       teamScope: 'lead',
       language: 'zh-CN',
@@ -210,6 +220,7 @@ window.__ModuleLoader__.load({
       return {
         threshold: Number.isInteger(source.threshold) ? source.threshold : DEFAULTS.threshold,
         repeat: source.repeat !== false,
+        continueAfterReport: source.continueAfterReport !== false,
         includeSubagents: source.includeSubagents === true,
         teamScope: source.teamScope === 'all' ? 'all' : 'lead',
         language: typeof source.language === 'string' && DICTIONARIES[source.language] !== undefined
@@ -314,6 +325,7 @@ window.__ModuleLoader__.load({
             {
               threshold,
               repeat: draft.repeat,
+              continueAfterReport: draft.continueAfterReport,
               includeSubagents: draft.includeSubagents,
               teamScope: draft.teamScope,
               language: draft.language,
@@ -414,6 +426,23 @@ window.__ModuleLoader__.load({
         h('p', { className: 'pn-hint' }, t.repeatHint),
       )
 
+      const continueField = h(
+        'div',
+        { className: 'pn-field' },
+        h(
+          'label',
+          { className: 'pn-check' },
+          h('input', {
+            type: 'checkbox',
+            checked: draft.continueAfterReport,
+            disabled,
+            onChange: (event) => update({ continueAfterReport: event.target.checked }),
+          }),
+          t.continueAfterReport,
+        ),
+        h('p', { className: 'pn-hint' }, t.continueAfterReportHint),
+      )
+
       const subagentField = h(
         'div',
         { className: 'pn-field' },
@@ -469,6 +498,7 @@ window.__ModuleLoader__.load({
         textField,
         languageField,
         repeatField,
+        continueField,
         subagentField,
         teamField,
         actions,
