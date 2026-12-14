@@ -36,7 +36,13 @@ const TOOL = (name = 'bash') => ({ type: 'tool-call', id: `call-${name}`, name, 
 function harness(overrides = {}, options = {}) {
   const listeners = new Map()
   const logs = { info: [], warn: [] }
-  const membershipOf = options.membership ?? (() => undefined)
+  // Agent Teams models a teammate as a subagent of a Team-enabled tree, so the
+  // fake service answers `ctx.agentTeams.isEnabled(agent)` exactly like
+  // dsh-agent-team does in 0.3.0-rc.1.
+  const teamEnabledOf = options.teamEnabled ?? (() => false)
+  // `ctx.agents.get()` resolves the live Agent behind one session id, which is
+  // how the session/event counter reaches the Teams service.
+  const liveAgents = new Map()
 
   const ctx = {
     on(name, listener) {
@@ -46,8 +52,9 @@ function harness(overrides = {}, options = {}) {
       return () => {}
     },
     get(name) {
-      if (name !== 'agentTeams') return undefined
-      return { tryMembership: (agent) => membershipOf(agent) }
+      if (name === 'agents') return { get: (id) => liveAgents.get(id) }
+      if (name === 'agentTeams') return { isEnabled: (agent) => teamEnabledOf(agent) }
+      return undefined
     },
     logger: {
       info: (...args) => logs.info.push(args),
@@ -59,15 +66,18 @@ function harness(overrides = {}, options = {}) {
   apply(ctx, config)
 
   const session = (id = 'session-a', origin = undefined) => ({ id, header: { id, origin } })
-  const agent = (id = 'session-a') => {
+  const agent = (id = 'session-a', origin = undefined) => {
     const steered = []
-    return {
+    const value = {
       id,
+      session: session(id, origin),
       steered,
       steer(message) {
         steered.push(message)
       },
     }
+    liveAgents.set(id, value)
+    return value
   }
 
   const emit = (name, ...args) => {
@@ -412,29 +422,48 @@ assert.equal(
 // --- Agent Teams scope -----------------------------------------------------
 
 {
-  // A teammate resolves as role "teammate"; the default lead scope skips it.
-  const h = harness({}, {
-    membership: (candidate) => (candidate.id === 'teammate' ? { role: 'teammate' } : { role: 'lead' }),
-  })
-  const mate = h.session('teammate')
-  silentRounds(h, mate, 20)
-  assert.equal(injected(await h.preStep({ id: 'teammate' })).length, 0, 'teamScope=lead skips teammates')
+  // A teammate is a subagent of a Team-enabled Lead; the default lead scope skips it.
+  const h = harness({}, { teamEnabled: (candidate) => candidate.id === 'teammate' })
+  const mate = h.agent('teammate', 'subagent')
+  silentRounds(h, mate.session, 20)
+  assert.equal(injected(await h.preStep(mate)).length, 0, 'teamScope=lead skips teammates')
 
-  const lead = h.session('lead')
-  silentRounds(h, lead, 20)
-  assert.equal(injected(await h.preStep({ id: 'lead' })).length, 1, 'the Lead still gets reminders')
+  const lead = h.agent('lead')
+  silentRounds(h, lead.session, 20)
+  assert.equal(injected(await h.preStep(lead)).length, 1, 'the Lead still gets reminders')
 }
 {
-  const h = harness({ teamScope: 'all' }, {
-    membership: (candidate) => (candidate.id === 'teammate' ? { role: 'teammate' } : { role: 'lead' }),
-  })
-  const mate = h.session('teammate')
-  silentRounds(h, mate, 20)
-  assert.equal(injected(await h.preStep({ id: 'teammate' })).length, 1, 'teamScope=all reminds teammates')
+  const h = harness({ teamScope: 'all' }, { teamEnabled: (candidate) => candidate.id === 'teammate' })
+  const mate = h.agent('teammate', 'subagent')
+  silentRounds(h, mate.session, 20)
+  assert.equal(injected(await h.preStep(mate)).length, 1, 'teamScope=all reminds teammates')
 }
 {
-  // Without the Agent Teams service every agent is independent and reminded.
-  const h = harness({}, { membership: () => undefined })
+  // `includeSubagents` still counts a teammate, but `teamScope: lead` refuses to
+  // remind it: the scope wins over the broader switch.
+  const h = harness({ includeSubagents: true }, { teamEnabled: (candidate) => candidate.id === 'teammate' })
+  const mate = h.agent('teammate', 'subagent')
+  silentRounds(h, mate.session, 20)
+  assert.equal(injected(await h.preStep(mate)).length, 0, 'lead scope keeps teammates quiet')
+}
+{
+  // A subagent outside a Team tree is not a teammate: `includeSubagents` rules.
+  const h = harness({}, { teamEnabled: () => false })
+  const child = h.agent('child', 'subagent')
+  silentRounds(h, child.session, 20)
+  assert.equal(injected(await h.preStep(child)).length, 0, 'a plain subagent is skipped by default')
+  const allowed = harness({ includeSubagents: true }, { teamEnabled: () => false })
+  const allowedChild = allowed.agent('child', 'subagent')
+  silentRounds(allowed, allowedChild.session, 20)
+  assert.equal(
+    injected(await allowed.preStep(allowedChild)).length,
+    1,
+    'a plain subagent is reminded when includeSubagents is on',
+  )
+}
+{
+  // Without Agent Teams every agent is independent and reminded.
+  const h = harness({}, { teamEnabled: () => false })
   const s = h.session()
   silentRounds(h, s, 20)
   assert.equal(injected(await h.preStep(h.agent())).length, 1)

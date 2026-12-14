@@ -137,11 +137,16 @@ agent/pre-step 瀑布 → 决策 messages 里多一条提醒
 
 - **子代理**（subagent / workflow 子会话）：产出是交给父代理回收的结果，不是给用户看的进度。
   默认不提醒（`includeSubagents: false`），避免它把 token 花在面向用户的措辞上。
-- **智能体团队**（Agent Teams）：团队成员是独立的根会话，`includeSubagents` 区分不了它们。
-  插件改用 `ctx.agentTeams.tryMembership(agent)` 判定角色：`role === "lead"` 的是 Lead 与不属于任何团队的独立智能体，
-  `role === "teammate"` 的才是团队成员。`teamScope` 决定提醒范围：
+- **智能体团队**（Agent Teams）：从 DSH 0.3.0-rc.1 起，团队成员就是 Lead 会话
+  **子代理树里的普通 subagent**（`dsh-agent-team` 的说明是「teammates are subagents」），
+  原来的 `ctx.agentTeams.tryMembership()` 角色查询已不存在。插件改用两个仍然可观测的事实判定
+  「这个会话是团队成员」：会话携带持久的 `subagent` origin，且 `ctx.agentTeams.isEnabled(agent)`
+  报告该调用方整棵子代理树的团队模式（Lead 自己也算 true，所以要用 origin 把 Lead 排除）。
+  `teamScope` 决定提醒范围：
   - `lead`（默认）：只提醒 Lead 与独立智能体——用户真正在看的那个会话；
   - `all`：团队成员也会收到提醒。
+- 两个开关的分工：`includeSubagents` 管普通子代理，`teamScope` 管真正的团队成员；
+  团队成员即使被 `includeSubagents` 计入，`teamScope: lead` 仍然不会提醒它。
 - 未启用智能体团队时，`teamScope` 不产生影响。
 
 ---
@@ -232,6 +237,9 @@ agent/pre-step 瀑布 → 决策 messages 里多一条提醒
 
 ### 实测记录
 
+- 0.3.1: DSH 0.3.0-rc.1 兼容（`engines.dsh` 改为 `^0.3.0-rc.1`；Agent Teams 按
+  0.3.0-rc.1 的「teammate 即 subagent」模型重写范围判定，替代已移除的
+  `ctx.agentTeams.tryMembership()`）。
 - 2026-11-03（dsh 0.2.1-rc.5 / profile `desktop`，v0.1.1 阈值 3）：`include:progress-nudge` 为
   `enabled: true`、`fiberPhase: "active"`；会话日志中出现两条注入（`seq 856`、`seq 879`），
   均在连续 3 轮无文本之后；模型回复文字后计数清零，第二次触发文案仍是「连续 3 轮」而不是 6。
@@ -310,14 +318,15 @@ node test/smoke.mjs
 注意：`index.js` 在运行时从 Harness 安装处解析 `@deepseek-ai/dsh-llm` 与 `@deepseek-ai/schemastery`
 （profile 解析层负责）。裸跑自测时需要让这两个包可解析，例如在插件目录里建一个指向某个 dsh 安装
 `node_modules` 的临时链接，或 `pnpm add -D @deepseek-ai/dsh-llm @deepseek-ai/schemastery` 后运行。
+两者必须是目标 dsh 版本的原样版本（`0.3.0-rc.1` / schemastery `3.20.0`），否则自测跑的是旧接口。
 `node_modules/` 已在 `.gitignore` 中，不会进入 npm 包或仓库。
 
 ---
 
 ## 8. 发布信息
 
-- npm：<https://www.npmjs.com/package/dsh-progress-nudge>（`dsh-progress-nudge@0.3.0`）
+- npm：<https://www.npmjs.com/package/dsh-progress-nudge>（`dsh-progress-nudge@0.3.1`）
 - 已收录进作者维护的 DSH 插件市场（内部地址不在本仓库公开）
 - GitHub：<https://github.com/buaaflyaway/dsh-progress-nudge>
 - 许可证：MIT
-- 最低 dsh：`0.2.0-rc.2`（`engines.dsh` 限制在 `0.3.0` 之前）
+- 最低 dsh：`0.3.0-rc.1`（`engines.dsh: ^0.3.0-rc.1`；peer 只声明 `@deepseek-ai/dsh-llm: ^0.3.0-rc.1`）

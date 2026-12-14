@@ -79,12 +79,14 @@
  *
  * ## Agent Teams
  *
- * When Agent Teams is composed, every member is an ordinary root Session, so
- * `includeSubagents` cannot distinguish them. `ctx.agentTeams.tryMembership()`
- * does: a teammate resolves with `role: "teammate"`, while the Lead and every
- * standalone Agent resolve with `role: "lead"`. `teamScope` decides whether a
- * teammate may be interrupted: the default `lead` keeps the reminder aimed at
- * the session the human is actually watching.
+ * Since DSH 0.3.0-rc.1 a teammate is composed as an ordinary subagent of the
+ * Lead's tree ("teammates are subagents"), so `includeSubagents` and
+ * `teamScope` overlap. `ctx.agentTeams.isEnabled()` reports the Team mode of the
+ * caller's whole subagent tree — the Lead included — and the durable `subagent`
+ * origin of the session separates a teammate from the Lead; together they answer
+ * "is this session a teammate". `teamScope` then decides whether a teammate may
+ * be interrupted: the default `lead` keeps the reminder aimed at the session the
+ * human is actually watching.
  *
  * ## Configuration
  *
@@ -430,6 +432,30 @@ export function apply(ctx, config) {
     return state
   }
 
+  /**
+   * Whether one live Agent is an Agent Teams teammate.
+   *
+   * DSH 0.3.0-rc.1 composes teammates as ordinary subagents of the Lead's tree
+   * (`dsh-agent-team`: "teammates are subagents"), and the former
+   * `tryMembership()` role query does not exist any more. Two facts that are
+   * still observable answer the same question: the session carries the durable
+   * `subagent` origin, and `ctx.agentTeams.isEnabled()` reports the Team mode of
+   * the caller's whole tree — the Lead included, which is why the origin test is
+   * required to tell a teammate from the Lead.
+   *
+   * @param {object | undefined} agent live agent, when one is reachable.
+   * @returns {boolean} `true` only for a subagent inside a Team-enabled tree.
+   */
+  const isTeammate = (agent) => {
+    if (agent?.session?.header?.origin !== 'subagent') return false
+    try {
+      return ctx.get('agentTeams')?.isEnabled(agent) === true
+    } catch {
+      // A disposed or misbehaving Teams service must not block reminders.
+      return false
+    }
+  }
+
   ctx.on('session/event', (session, event) => {
     if (event?.type === 'turn/start') {
       // A new user turn opens a new measurement window.
@@ -442,7 +468,13 @@ export function apply(ctx, config) {
     // the durable message written when the stream was aborted.
     if (event.data?.interrupted === true) return
 
-    if (!includeSubagents && session.header?.origin === 'subagent') return
+    // Teammates are subagents since DSH 0.3.0-rc.1, so both switches can apply
+    // to one session: `includeSubagents` covers plain subagents, and `teamScope`
+    // keeps deciding an actual teammate (`all` is the only scope that counts one
+    // on its own). The Agent behind the session is what `isEnabled()` needs.
+    if (!includeSubagents && session.header?.origin === 'subagent') {
+      if (teamScope !== 'all' || !isTeammate(ctx.get('agents')?.get(session.id))) return
+    }
 
     const message = event.data?.message
     const state = stateOf(session.id)
@@ -490,18 +522,10 @@ export function apply(ctx, config) {
       if (state.streak - state.remindedAt < threshold) return decision
     }
 
-    // Agent Teams: every member is a root Session, so `includeSubagents`
-    // cannot separate a teammate. `tryMembership` reports `role: "lead"` for
-    // the Lead and for every standalone Agent, and `teammate` only for an
-    // actual team member.
-    if (teamScope === 'lead') {
-      try {
-        const membership = ctx.get('agentTeams')?.tryMembership(agent)
-        if (membership !== undefined && membership.role !== 'lead') return decision
-      } catch {
-        // A disposed or misbehaving Teams service must not block reminders.
-      }
-    }
+    // Agent Teams: a teammate is a subagent of the Lead's tree, so the default
+    // `lead` scope keeps the reminder on the session the human is actually
+    // watching even when `includeSubagents` counts subagents.
+    if (teamScope === 'lead' && isTeammate(agent)) return decision
 
     state.remindedAt = state.streak
     state.pendingReport = true
