@@ -37,8 +37,8 @@ function harness(overrides = {}, options = {}) {
   const listeners = new Map()
   const logs = { info: [], warn: [] }
   // Agent Teams models a teammate as a subagent of a Team-enabled tree, so the
-  // fake service answers `ctx.agentTeams.isEnabled(agent)` exactly like
-  // dsh-agent-team does in 0.3.0-rc.1.
+  // fake service answers `ctx.agentTeams.isEnabled(agent)` like dsh-agent-team
+  // in DSH 0.4.0-rc.1 (unchanged since 0.3.0-rc.1).
   const teamEnabledOf = options.teamEnabled ?? (() => false)
   // `ctx.agents.get()` resolves the live Agent behind one session id, which is
   // how the session/event counter reaches the Teams service.

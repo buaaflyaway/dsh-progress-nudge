@@ -168,8 +168,8 @@ agent/pre-step 瀑布 → 决策 messages 里多一条提醒
 | 同时提醒子代理 | `includeSubagents` | 布尔 | `false` | 是否也提醒 subagent 会话 |
 | 智能体团队范围 | `teamScope` | `lead` / `all` | `lead` | 启用智能体团队时，只提醒 Lead 还是提醒所有成员 |
 
-保存路径：页面向 Host 的 `remote.settings.describe()` 读取当前解析值，修改后调用
-`remote.settings.update(ns, patch, revision)`，由内核写进 profile 的 `cordis.patch.yml` 覆盖行并热重载插件，
+保存路径：页面向 Host 的 `ctx.remote.settings.describe()`（属性访问保持点号）读取当前解析值，修改后调用
+`ctx.remote.settings.update(ns, patch, revision)`，由内核写进 profile 的 `cordis.patch.yml` 覆盖行并热重载插件，
 所以**保存后立即生效**，且升级插件不会丢配置。页面带 revision 校验：并发改动会提示冲突而不是静默覆盖。
 
 内置文案（三种语言；`{last}` 行只在有上一次汇报时出现）：
@@ -237,6 +237,14 @@ agent/pre-step 瀑布 → 决策 messages 里多一条提醒
 
 ### 实测记录
 
+- 0.3.2: DSH 0.4.0-rc.1 兼容。`engines.dsh` 与 `@deepseek-ai/dsh-llm` peer 改为
+  `^0.4.0-rc.1`（DSH 有 `engines.dsh` 时只按它判定，旧范围 `^0.3.0-rc.1` 在
+  0.4.0-rc.1 下被 `incompatible-version` 拒装）。客户端关联服务键同步迁移：
+  `inject` 中的 `remote.settings` 改为 `remote:settings`（0.4.0-alpha.1 起关联
+  服务键用 `:`，属性访问 `ctx.remote.settings` 保持点号）；宿主半用到的
+  `session/event`、`agent/pre-step`、`agent/turn-stopping`、`createUserMessage`、
+  `ctx.agentTeams.isEnabled()` 与 `session.header.origin` 在 0.4.0-rc.1 中签名
+  未变，代码与运行逻辑无其他改动。
 - 0.3.1: DSH 0.3.0-rc.1 兼容（`engines.dsh` 改为 `^0.3.0-rc.1`；Agent Teams 按
   0.3.0-rc.1 的「teammate 即 subagent」模型重写范围判定，替代已移除的
   `ctx.agentTeams.tryMembership()`）。
@@ -262,7 +270,7 @@ agent/pre-step 瀑布 → 决策 messages 里多一条提醒
 - **汇报节选有上限**：超过 400 字符会被截断并标记 `…`；模型如果无视「一两句话」的要求，节选仍然可控。
 - **插入位置**：提醒在下一个 `agent/pre-step` 决策里写入，和该 step 原本要认领的消息一起进入同一个请求。
 - **不打断 reject**：如果其它插件在 `agent/pre-step` 里拒绝了该 step，插件原样返回该拒绝，不追加提醒、不清零。
-- **设置页依赖浏览器端 warm 服务**：页面通过 `remote.settings` 读写配置；Host 未挂载 settings/config-editor 时页面会显示不可用提示。
+- **设置页依赖浏览器端 warm 服务**：页面通过 `remote:settings` 关联服务（属性访问 `ctx.remote.settings`）读写配置；Host 未挂载 settings/config-editor 时页面会显示不可用提示。
 
 ---
 
@@ -318,15 +326,15 @@ node test/smoke.mjs
 注意：`index.js` 在运行时从 Harness 安装处解析 `@deepseek-ai/dsh-llm` 与 `@deepseek-ai/schemastery`
 （profile 解析层负责）。裸跑自测时需要让这两个包可解析，例如在插件目录里建一个指向某个 dsh 安装
 `node_modules` 的临时链接，或 `pnpm add -D @deepseek-ai/dsh-llm @deepseek-ai/schemastery` 后运行。
-两者必须是目标 dsh 版本的原样版本（`0.3.0-rc.1` / schemastery `3.20.0`），否则自测跑的是旧接口。
+两者必须是目标 dsh 版本的原样版本（`0.4.0-rc.1` / schemastery `3.21.0`），否则自测跑的是旧接口。
 `node_modules/` 已在 `.gitignore` 中，不会进入 npm 包或仓库。
 
 ---
 
 ## 8. 发布信息
 
-- npm：<https://www.npmjs.com/package/dsh-progress-nudge>（`dsh-progress-nudge@0.3.1`）
+- npm：<https://www.npmjs.com/package/dsh-progress-nudge>（`dsh-progress-nudge@0.3.2`）
 - 已收录进作者维护的 DSH 插件市场（内部地址不在本仓库公开）
 - GitHub：<https://github.com/buaaflyaway/dsh-progress-nudge>
 - 许可证：MIT
-- 最低 dsh：`0.3.0-rc.1`（`engines.dsh: ^0.3.0-rc.1`；peer 只声明 `@deepseek-ai/dsh-llm: ^0.3.0-rc.1`）
+- 最低 dsh：`0.4.0-rc.1`（`engines.dsh: ^0.4.0-rc.1`；peer 只声明 `@deepseek-ai/dsh-llm: ^0.4.0-rc.1`）

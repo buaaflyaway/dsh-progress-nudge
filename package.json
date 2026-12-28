@@ -1,6 +1,6 @@
 {
   "name": "dsh-progress-nudge",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Keeps a quiet agent reportable and moving: counts consecutive tool-only rounds (20 by default), asks for an incremental progress report that never repeats the previous one, and steers one more step when the report would otherwise end the turn. Ships a Settings page for threshold, wording, language, continuation and Agent Teams scope.",
   "type": "module",
   "main": "index.js",
@@ -39,11 +39,16 @@
   },
   "engines": {
     "node": ">=20",
-    "dsh": "^0.3.0-rc.1"
+    "dsh": "^0.4.0-rc.1"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-llm": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-llm": "^0.4.0-rc.1",
     "@deepseek-ai/schemastery": "^3.18.2"
+  },
+  "scripts": {
+    "test": "node test/smoke.mjs && node test/client-smoke.mjs",
+    "smoke": "node test/smoke.mjs",
+    "smoke-client": "node test/client-smoke.mjs"
   },
   "keywords": [
     "deepseek",

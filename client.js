@@ -2,8 +2,9 @@
  * dsh-progress-nudge — browser half.
  *
  * Registers one page in Settings → 过程汇报 / Progress Nudge. The page edits
- * this plugin's own row configuration through the generated `remote.settings`
- * namespace: `describe()` returns every configurable plugin entry with its
+ * this plugin's own row configuration through the generated `remote:settings`
+ * Remote namespace (property access stays `ctx.remote.settings`): `describe()`
+ * returns every configurable plugin entry with its
  * resolved value and revision, and `update(ns, patch, revision)` merges the
  * patch into the profile's stored user section. The Host then reloads the
  * plugin entry, so a saved threshold applies to the next model step.
@@ -505,8 +506,8 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** Required client services (Cordis fiber inject). */
-    const inject = ['slots', 'remote', 'remote.settings']
+    /** Required client services (Cordis fiber inject). DSH 0.4 associated service keys use `:`. */
+    const inject = ['slots', 'remote', 'remote:settings']
 
     /**
      * Mount the settings page.
